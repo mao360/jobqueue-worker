@@ -1,0 +1,12 @@
+services:
+  scheduler:
+    image: ghcr.io/mao360/jobqueue-scheduler:v0.3.0
+    ports:
+      - "${SCHEDULER_PORT:-8080}:8080"
+
+  worker:
+    build: .
+    depends_on:
+      - scheduler
+    environment:
+      SCHEDULER_URL: http://scheduler:8080
