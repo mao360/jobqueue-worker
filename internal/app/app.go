@@ -10,22 +10,25 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/mao360/jobqueue-proto/gen/go/jobqueue/v1/jobqueuev1connect"
+	"github.com/mao360/jobqueue-worker/internal/config"
 	"github.com/mao360/jobqueue-worker/internal/worker"
 	"golang.org/x/net/http2"
 )
 
-const (
-	schedulerURL     = "http://localhost:8080"
-	workerID         = "worker-1"
-	reconnectBackoff = time.Second
-)
+const reconnectBackoff = time.Second
 
 type App struct {
-	client jobqueuev1connect.WorkerGatewayServiceClient
-	cfg    worker.Config
+	client       jobqueuev1connect.WorkerGatewayServiceClient
+	cfg          worker.Config
+	schedulerURL string
 }
 
-func New() *App {
+func New() (*App, error) {
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, err
+	}
+
 	httpClient := &http.Client{
 		Transport: &http2.Transport{
 			AllowHTTP: true,
@@ -38,18 +41,19 @@ func New() *App {
 
 	client := jobqueuev1connect.NewWorkerGatewayServiceClient(
 		httpClient,
-		schedulerURL,
+		cfg.SchedulerURL,
 		connect.WithGRPC(),
 	)
 
 	return &App{
-		client: client,
+		client:       client,
+		schedulerURL: cfg.SchedulerURL,
 		cfg: worker.Config{
-			WorkerID:           workerID,
-			SupportedTaskTypes: []string{"echo", "sleep", "hash"},
-			MaxConcurrentJobs:  4,
+			WorkerID:           cfg.WorkerID,
+			SupportedTaskTypes: cfg.SupportedTaskTypes,
+			MaxConcurrentJobs:  cfg.MaxConcurrentJobs,
 		},
-	}
+	}, nil
 }
 
 func (a *App) Run(ctx context.Context) error {
@@ -63,7 +67,7 @@ func (a *App) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-time.After(reconnectBackoff):
-			log.Printf("reconnecting to %s", schedulerURL)
+			log.Printf("reconnecting to %s", a.schedulerURL)
 		}
 	}
 }
